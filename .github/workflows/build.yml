@@ -1,0 +1,43 @@
+name: Build AprilDouyin
+on: [workflow_dispatch]
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Write source
+        run: |
+          mkdir -p AprilDouyin
+          cat > AprilDouyin/Tweak.x <<'EOF'
+          #import <UIKit/UIKit.h>
+          #import <AVFoundation/AVFoundation.h>
+          static BOOL ADOn(NSString *k, BOOL def){ id v=[[NSUserDefaults standardUserDefaults] objectForKey:[@"AprilDouyin." stringByAppendingString:k]]; return v?[v boolValue]:def; }
+          %hook UIView
+          - (void)didMoveToWindow{ %orig; if(!self.window||!ADOn(@"hideAds",YES))return; NSString *c=NSStringFromClass([self class]); if([c containsString:@"Advert"]||[c containsString:@"Promotion"]||[c containsString:@"CommerceAd"]) self.hidden=YES; }
+          %end
+          %hook AVPlayer
+          - (void)play{ %orig; float r=[[NSUserDefaults standardUserDefaults] floatForKey:@"AprilDouyin.rate"]; if(r>0&&r!=1.0) self.rate=r; }
+          %end
+          %ctor{ NSLog(@"[AprilDouyin] loaded"); }
+          EOF
+          cat > AprilDouyin/Makefile <<'EOF'
+          TARGET := iphone:clang:latest:15.0
+          ARCHS = arm64
+          include $(THEOS)/makefiles/common.mk
+          TWEAK_NAME = AprilDouyin
+          AprilDouyin_FILES = Tweak.x
+          AprilDouyin_CFLAGS = -fobjc-arc
+          include $(THEOS_MAKE_PATH)/tweak.mk
+          EOF
+          printf 'Package: com.april.douyin\nName: AprilDouyin\nVersion: 1.0.0\nArchitecture: iphoneos-arm64\nDescription: April Douyin tweak\nMaintainer: April\nAuthor: April\nSection: Tweaks\n' > AprilDouyin/control
+          echo '{ Filter = { Bundles = ( "com.ss.iphone.ugc.Aweme" ); }; }' > AprilDouyin/AprilDouyin.plist
+      - name: Install Theos
+        run: |
+          brew install ldid
+          git clone --recursive https://github.com/theos/theos.git $HOME/theos
+          echo "THEOS=$HOME/theos" >> $GITHUB_ENV
+      - name: Build
+        run: cd AprilDouyin && make package FINALPACKAGE=1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AprilDouyin
+          path: AprilDouyin/packages/*.deb
