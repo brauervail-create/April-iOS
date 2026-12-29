@@ -2,7 +2,7 @@ name: Build AprilDouyin
 on: [workflow_dispatch]
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
       - name: Write source
         run: |
